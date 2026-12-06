@@ -1,0 +1,25 @@
+name: Supabase-Wecker
+
+# Hält das Gratis-Projekt aktiv, damit Supabase es nicht nach 7 Tagen pausiert.
+on:
+  schedule:
+    - cron: "17 6 * * 1,4"   # Montag und Donnerstag, ca. 07:17 Uhr (Schweiz)
+  workflow_dispatch:
+
+jobs:
+  wecken:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Supabase anpingen
+        env:
+          SUPABASE_URL: https://rlpcxoonjkartppetnkn.supabase.co
+          SUPABASE_KEY: sb_publishable_uRS-40YZM1Z7A-hqaRXjYQ_p7oaRwup
+        run: |
+          # Ohne Login liefert RLS eine leere Liste, die Anfrage zählt aber als Aktivität.
+          status=$(curl -s -o antwort.txt -w "%{http_code}" \
+            "$SUPABASE_URL/rest/v1/orte?select=id&limit=1" \
+            -H "apikey: $SUPABASE_KEY")
+          echo "HTTP-Status: $status"
+          cat antwort.txt
+          # Schlägt fehl (und GitHub schickt eine Mail), wenn Supabase nicht mit 200 antwortet.
+          test "$status" = "200"

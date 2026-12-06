@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Zeiterfassung">
+<meta name="theme-color" content="#F4F6F5">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<title>Zeiterfassung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #F4F6F5; --card: #FFFFFF; --line: #DCE2E0; --line2: #EEF1F0;
+    --ink: #17211F; --muted: #55625F; --grey: #8A9592;
+    --accent: #1E5B73; --accent-dark: #123E50; --accent-soft: #DDEBEF; --accent-on: #CFE3EA; --accent-box: #EEF5F7;
+    --green: #2E8B57; --green-ink: #1F6B42; --green-soft: #E3F2E9; --green-ring: #D3EBDD;
+    --amber: #C98A2B; --amber-ink: #8A5A12; --amber-soft: #FDF3E1; --amber-ring: #F6E6CB;
+    --red: #B3261E;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; }
+  body { min-height: 100vh; }
+  button, input, select { font-family: inherit; font-size: 16px; color: var(--ink); }
+  button { cursor: pointer; }
+  h1, .gross { font-family: 'Space Grotesk', Inter, sans-serif; }
+  .ansicht { display: none; max-width: 480px; margin: 0 auto; min-height: 100vh;
+    padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 24px);
+    flex-direction: column; gap: 16px; }
+  .ansicht.aktiv { display: flex; }
+  .kopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .unter { font-size: 13px; color: var(--muted); font-weight: 500; }
+  h1 { margin: 0; font-size: 28px; font-weight: 700; }
+  .rund { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: none;
+    border-radius: 22px; background: var(--card); border: 1px solid var(--line); padding: 0; }
+  .karte { background: var(--card); border: 1px solid var(--line); border-radius: 20px; }
+  .label { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .status { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .statuszeile { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .punkt { width: 10px; height: 10px; border-radius: 5px; background: var(--grey); }
+  .zahlen { display: flex; gap: 24px; }
+  .zahlen .gross { font-size: 28px; font-weight: 700; }
+  .hinweis { background: var(--amber-soft); color: var(--amber-ink); border-radius: 14px; padding: 12px 14px; font-size: 14px; }
+  .knopfzone { flex-grow: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 18px 0; }
+  .grossknopf { width: 180px; height: 180px; border-radius: 90px; border: none; color: #FFF;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+  .grossknopf span { font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; }
+  .grossknopf small { font-size: 13px; opacity: .9; }
+  .grossknopf:active { transform: scale(.97); }
+  .k-start { background: var(--accent); box-shadow: 0 0 0 12px var(--accent-soft); }
+  .k-pause { background: var(--amber); box-shadow: 0 0 0 12px var(--amber-ring); }
+  .k-weiter { background: var(--green); box-shadow: 0 0 0 12px var(--green-ring); }
+  .zweitknopf { width: 100%; height: 52px; border-radius: 16px; border: 2px solid var(--accent); background: var(--card);
+    color: var(--accent); font-size: 16px; font-weight: 600; }
+  .hauptknopf { width: 100%; height: 56px; border-radius: 16px; border: none; background: var(--accent); color: #FFF; font-size: 17px; font-weight: 600; }
+  .hauptknopf:disabled { opacity: .6; }
+  .liste { display: flex; flex-direction: column; }
+  .zeile { display: flex; gap: 12px; padding: 11px 16px; align-items: center; border-bottom: 1px solid var(--line2); }
+  .zeile:last-child { border-bottom: none; }
+  .zeit { width: 48px; font-size: 15px; font-weight: 700; flex: none; }
+  .chip { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 8px; flex: none; }
+  .c-start { color: var(--green-ink); background: var(--green-soft); }
+  .c-weiter { color: var(--green-ink); background: var(--green-soft); }
+  .c-pause { color: var(--amber-ink); background: var(--amber-soft); }
+  .c-ende { color: var(--accent-dark); background: var(--accent-soft); }
+  .leer { padding: 14px 16px; color: var(--muted); font-size: 14px; }
+  .total { background: var(--accent); color: #FFF; border-radius: 20px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .total .unter { color: var(--accent-on); }
+  .total .gross { font-size: 30px; font-weight: 700; }
+  .total .nebenzahlen { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; }
+  .seg { display: flex; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line2); align-items: center; width: 100%;
+    background: none; border-left: none; border-right: none; border-top: none; text-align: left; }
+  .seg:last-child { border-bottom: none; }
+  .balken { width: 4px; height: 36px; border-radius: 2px; flex: none; }
+  .b-arbeit { background: var(--green); }
+  .b-pause { background: var(--amber); height: 28px; }
+  .b-weg { border-left: 4px dashed var(--grey); height: 28px; }
+  .b-weg-an { border-left: 4px dashed var(--green); height: 28px; }
+  .seg-text { flex-grow: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .seg-titel { font-size: 15px; font-weight: 600; }
+  .seg-sub { font-size: 13px; color: var(--muted); }
+  .seg-dauer { font-size: 14px; font-weight: 600; flex: none; }
+  .segliste { padding: 4px 14px; }
+  .knopfgitter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .knopfgitter.drei { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wahl { min-height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 15px; font-weight: 600; padding: 6px; }
+  .wahl.an { border: 2px solid var(--accent); background: var(--accent-soft); color: var(--accent-dark); }
+  .wahl.neu { border-style: dashed; border-color: var(--grey); color: var(--muted); }
+  .feld { display: flex; flex-direction: column; gap: 6px; }
+  .feld label { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .feld input, .feld select { height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; background: var(--bg); width: 100%; }
+  .gps { background: var(--accent-box); border-radius: 16px; padding: 14px 16px; display: flex; gap: 12px; align-items: center; }
+  .gps b { font-size: 15px; }
+  .gps div { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+  .vorschau { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px; line-height: 1.6; white-space: pre; overflow-x: auto; max-height: 260px; overflow-y: auto; }
+  .textlink { background: none; border: none; color: var(--accent); font-weight: 600; font-size: 15px; padding: 10px; }
+  .gefahr { color: var(--red); }
+  .datumnav { display: flex; align-items: center; gap: 6px; }
+  .datumnav h1 { font-size: 21px; text-align: center; min-width: 150px; }
+  /* Sheets */
+  .schleier { position: fixed; inset: 0; background: rgba(23,33,31,.45); display: none; align-items: flex-end; justify-content: center; z-index: 10; }
+  .schleier.offen { display: flex; }
+  .sheet { background: var(--card); width: 100%; max-width: 480px; border-radius: 24px 24px 0 0; max-height: 92vh; overflow-y: auto;
+    padding: 12px 20px calc(env(safe-area-inset-bottom) + 24px); display: flex; flex-direction: column; gap: 18px; }
+  .griff { width: 40px; height: 5px; border-radius: 3px; background: var(--line); align-self: center; }
+  .sheet h2 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px; }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%);
+    background: var(--ink); color: #FFF; padding: 12px 18px; border-radius: 14px; font-size: 14px; z-index: 20; display: none; max-width: 90vw; }
+  .toast.zeigen { display: block; }
+  .login { justify-content: center; }
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<section id="v-login" class="ansicht login">
+  <h1>Zeiterfassung</h1>
+  <span class="unter">Bitte melde dich an.</span>
+  <form id="loginForm" style="display: flex; flex-direction: column; gap: 14px">
+    <div class="feld"><label for="email">E-Mail</label><input id="email" type="email" autocomplete="username" required></div>
+    <div class="feld"><label for="passwort">Passwort</label><input id="passwort" type="password" autocomplete="current-password" required></div>
+    <button class="hauptknopf" type="submit" id="loginKnopf">Anmelden</button>
+    <span id="loginFehler" class="gefahr" style="font-size: 14px"></span>
+  </form>
+</section>
+
+<!-- Hauptansicht -->
+<section id="v-haupt" class="ansicht">
+  <div class="kopf">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span class="unter" id="heuteDatum"></span>
+      <h1>Heute</h1>
+    </div>
+    <button class="rund" id="zumTag" aria-label="Tagesansicht öffnen">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#17211F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>
+    </button>
+  </div>
+  <div id="altHinweis" class="hinweis" style="display: none"></div>
+  <div class="karte status">
+    <div class="statuszeile"><span class="punkt" id="statusPunkt"></span><span style="font-size: 14px; font-weight: 600" id="statusText">Lädt …</span><span class="unter" id="statusSeit"></span></div>
+    <div class="zahlen">
+      <div style="display: flex; flex-direction: column; gap: 2px"><span class="unter" style="font-size: 12px">Effektiv gearbeitet</span><span class="gross" id="hauptEffektiv">–</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span class="unter" style="font-size: 12px">Pause</span><span class="gross" id="hauptPause" style="color: var(--amber-ink)">–</span></div>
+    </div>
+  </div>
+  <div class="knopfzone">
+    <button class="grossknopf k-start" id="grossKnopf"><span>Start</span><small>Zeit + Ort speichern</small></button>
+    <button class="zweitknopf" id="endeKnopf" style="display: none">Arbeit beenden (Ort verlassen)</button>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <span class="label">Letzte Stempel heute</span>
+    <div class="karte liste" id="letzteListe"></div>
+  </div>
+</section>
+
+<!-- Tagesansicht -->
+<section id="v-tag" class="ansicht">
+  <div class="kopf">
+    <button class="rund" id="tagZurueck" aria-label="Zurück">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#17211F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="datumnav">
+      <button class="textlink" id="tagVor" aria-label="Vorheriger Tag">‹</button>
+      <h1 id="tagTitel"></h1>
+      <button class="textlink" id="tagNach" aria-label="Nächster Tag">›</button>
+    </div>
+    <span style="width: 44px"></span>
+  </div>
+  <div class="total">
+    <div style="display: flex; flex-direction: column; gap: 2px"><span class="unter" id="tagSpanne">Effektiv gearbeitet</span><span class="gross" id="tagEffektiv">–</span></div>
+    <div class="nebenzahlen"><span>Pause: <strong id="tagPause">–</strong></span><span>Unterwegs (nicht gezählt): <strong id="tagWeg">–</strong></span></div>
+  </div>
+  <div class="karte segliste" id="segListe"></div>
+  <span class="unter" style="font-size: 12px">Tipp: Unterwegs-Zeit antippen, um sie als Arbeitszeit zu zählen. Wischen wechselt den Tag.</span>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <span class="label">Stempel (antippen zum Bearbeiten)</span>
+      <button class="textlink" id="nachtragen">+ Nachtragen</button>
+    </div>
+    <div class="karte liste" id="rohListe"></div>
+  </div>
+  <button class="zweitknopf" id="zumExport">Exportieren</button>
+</section>
+
+<!-- Export -->
+<section id="v-export" class="ansicht">
+  <div class="kopf" style="justify-content: flex-start; gap: 14px">
+    <button class="rund" id="exportZurueck" aria-label="Zurück">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#17211F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <h1 style="font-size: 26px">Exportieren</h1>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <span class="label">Zeitraum</span>
+    <div class="knopfgitter drei">
+      <button class="wahl" data-zeitraum="woche">Woche</button>
+      <button class="wahl an" data-zeitraum="monat">Monat</button>
+      <button class="wahl" data-zeitraum="vormonat">Vormonat</button>
+    </div>
+    <div class="knopfgitter">
+      <div class="feld"><label for="von">Von</label><input id="von" type="date"></div>
+      <div class="feld"><label for="bis">Bis</label><input id="bis" type="date"></div>
+    </div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <span class="label">Format</span>
+    <div class="knopfgitter">
+      <button class="wahl an" data-format="csv">CSV (für Excel)</button>
+      <button class="wahl" data-format="text">Text kopieren</button>
+    </div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <span class="label">Vorschau</span>
+    <div class="vorschau" id="vorschau">Lädt …</div>
+  </div>
+  <div style="flex-grow: 1"></div>
+  <button class="hauptknopf" id="exportKnopf">Datei exportieren</button>
+  <button class="textlink" id="abmelden" style="align-self: center">Abmelden</button>
+</section>
+
+<!-- Sheet: Arbeit starten -->
+<div class="schleier" id="s-start">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="startZeit">
+    <div class="griff"></div>
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 13px; color: var(--green-ink); font-weight: 600">Arbeit starten</span>
+      <h2 id="startZeit">--:--</h2>
+    </div>
+    <div class="gps">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1E5B73" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      <div><b id="gpsTitel">Standort wird ermittelt …</b><span id="gpsSub">Das kann ein paar Sekunden dauern.</span></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <span class="label">Ort wählen</span>
+      <div class="knopfgitter" id="ortKnoepfe"></div>
+      <div id="neuerOrtZeile" style="display: none; gap: 8px">
+        <input id="neuerOrt" placeholder="Name des Orts" style="flex-grow: 1; height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; background: var(--bg); min-width: 0">
+        <button class="wahl an" id="neuerOrtOk" style="padding: 0 16px">Hinzufügen</button>
+      </div>
+    </div>
+    <div class="feld"><label for="startNotiz">Notiz (optional)</label><input id="startNotiz" placeholder="z. B. Ticket oder Kunde"></div>
+    <button class="hauptknopf" id="startSpeichern">Speichern</button>
+    <span class="unter" style="font-size: 12px; text-align: center">Die Zeit ist schon gespeichert. Ort und Notiz kannst du auch später ergänzen.</span>
+  </div>
+</div>
+
+<!-- Sheet: Stempel bearbeiten -->
+<div class="schleier" id="s-edit">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitel">
+    <div class="griff"></div>
+    <h2 id="editTitel" style="font-size: 26px">Stempel bearbeiten</h2>
+    <div class="feld"><label for="editArt">Art</label>
+      <select id="editArt"><option value="start">Start</option><option value="pause">Pause</option><option value="weiter">Weiter (nach Pause)</option><option value="ende">Ende</option></select>
+    </div>
+    <div class="feld"><label for="editZeit">Uhrzeit</label><input id="editZeit" type="time"></div>
+    <div class="feld"><label for="editOrt">Ort</label><select id="editOrt"></select></div>
+    <div class="feld"><label for="editNotiz">Notiz</label><input id="editNotiz"></div>
+    <span class="unter" id="editGps" style="font-size: 12px"></span>
+    <button class="hauptknopf" id="editSpeichern">Speichern</button>
+    <div style="display: flex; justify-content: space-between">
+      <button class="textlink" id="editAbbrechen">Abbrechen</button>
+      <button class="textlink gefahr" id="editLoeschen">Löschen</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== Verbindung zu Supabase =====
+// Der Publishable Key darf öffentlich sein. Geschützt sind die Daten durch Login + RLS.
+const SUPABASE_URL = 'https://rlpcxoonjkartppetnkn.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_uRS-40YZM1Z7A-hqaRXjYQ_p7oaRwup';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const STANDARD_ORTE = ['Büro', 'Homeoffice', 'Brugg', 'Baden'];
+const TAGE_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const TAGE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const ART_NAME = { start: 'Start', pause: 'Pause', weiter: 'Weiter', ende: 'Ende' };
+
+let orte = [];
+let heuteStempel = [];
+let letzterStempel = null;
+let tagDatum = tagAnfang(new Date());
+let tagStempel = [];
+let startSheetId = null;
+let gewaehlterOrt = null;
+let editStempel = null;
+let exportFormat = 'csv';
+
+const $ = (id) => document.getElementById(id);
+
+// ===== Hilfsfunktionen =====
+function esc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function zwei(n) { return String(n).padStart(2, '0'); }
+function uhr(d) { d = new Date(d); return zwei(d.getHours()) + ':' + zwei(d.getMinutes()); }
+function tagAnfang(d) { d = new Date(d); d.setHours(0, 0, 0, 0); return d; }
+function plusTage(d, n) { d = new Date(d); d.setDate(d.getDate() + n); return d; }
+function gleicherTag(a, b) { return tagAnfang(a).getTime() === tagAnfang(b).getTime(); }
+function datumCH(d) { d = new Date(d); return zwei(d.getDate()) + '.' + zwei(d.getMonth() + 1) + '.' + d.getFullYear(); }
+function isoDatum(d) { d = new Date(d); return d.getFullYear() + '-' + zwei(d.getMonth() + 1) + '-' + zwei(d.getDate()); }
+function minuten(von, bis) { return Math.max(0, Math.round((new Date(bis) - new Date(von)) / 60000)); }
+function dauerText(min) { const h = Math.floor(min / 60), m = min % 60; return h ? `${h} h ${zwei(m)} min` : `${m} min`; }
+function hm(min) { return Math.floor(min / 60) + ':' + zwei(min % 60); }
+function ortVon(s) { return s.ort || s.gps_ort || 'Ohne Ort'; }
+
+function toast(text) {
+  const t = $('toast'); t.textContent = text; t.classList.add('zeigen');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('zeigen'), 3000);
+}
+
+function zeige(ansicht) {
+  document.querySelectorAll('.ansicht').forEach(v => v.classList.toggle('aktiv', v.id === 'v-' + ansicht));
+  window.scrollTo(0, 0);
+}
+
+// ===== Rechnen: aus Stempeln werden Abschnitte =====
+// Start → Arbeit bis Pause/Ende. Pause → Pause bis Weiter/Ende.
+// Zwischen Ende und nächstem Start: Unterwegs (zählt nur, wenn angerechnet).
+function berechne(liste, istHeute) {
+  const seg = [];
+  let zustand = 'aus', seit = null, ort = null, notiz = null, letztesEnde = null;
+  for (const s of liste) {
+    const t = new Date(s.zeitpunkt);
+    if (s.art === 'start') {
+      if (zustand === 'arbeit') seg.push({ typ: 'arbeit', von: seit, bis: t, ort, notiz });
+      else if (zustand === 'pause') seg.push({ typ: 'pause', von: seit, bis: t, ort });
+      else if (letztesEnde) seg.push({ typ: 'weg', von: letztesEnde, bis: t, anrechnen: s.reise_anrechnen, startId: s.id });
+      zustand = 'arbeit'; seit = t; ort = ortVon(s); notiz = s.notiz; letztesEnde = null;
+    } else if (s.art === 'pause') {
+      if (zustand === 'arbeit') seg.push({ typ: 'arbeit', von: seit, bis: t, ort, notiz });
+      if (zustand !== 'pause') { zustand = 'pause'; seit = t; if (!ort) ort = ortVon(s); }
+    } else if (s.art === 'weiter') {
+      if (zustand === 'pause') seg.push({ typ: 'pause', von: seit, bis: t, ort });
+      if (zustand !== 'arbeit') { zustand = 'arbeit'; seit = t; notiz = s.notiz || notiz; if (!ort) ort = ortVon(s); }
+    } else if (s.art === 'ende') {
+      if (zustand === 'arbeit') seg.push({ typ: 'arbeit', von: seit, bis: t, ort, notiz });
+      else if (zustand === 'pause') seg.push({ typ: 'pause', von: seit, bis: t, ort });
+      zustand = 'aus'; seit = null; letztesEnde = t;
+    }
+  }
+  if (zustand !== 'aus') seg.push({ typ: zustand, von: seit, bis: istHeute ? new Date() : null, ort, notiz, offen: true });
+
+  let arbeit = 0, pause = 0, wegOffen = 0;
+  for (const s of seg) {
+    s.min = s.bis ? minuten(s.von, s.bis) : 0;
+    if (s.typ === 'arbeit') arbeit += s.min;
+    else if (s.typ === 'pause') pause += s.min;
+    else if (s.typ === 'weg') { if (s.anrechnen) arbeit += s.min; else wegOffen += s.min; }
+  }
+  return { seg, arbeit, pause, wegOffen, zustand, ort, seit };
+}
+
+// ===== Daten laden =====
+async function ladeOrte() {
+  const { data, error } = await sb.from('orte').select('*').order('sortierung').order('name');
+  if (error) { toast('Orte konnten nicht geladen werden.'); return; }
+  if (data.length === 0) {
+    const { data: neu } = await sb.from('orte').insert(STANDARD_ORTE.map((name, i) => ({ name, sortierung: i }))).select();
+    orte = neu || [];
+  } else orte = data;
+}
+
+async function ladeBereich(von, bis) {
+  const { data, error } = await sb.from('stempel').select('*')
+    .gte('zeitpunkt', von.toISOString()).lt('zeitpunkt', bis.toISOString()).order('zeitpunkt');
+  if (error) { toast('Laden fehlgeschlagen. Bist du online?'); return []; }
+  return data;
+}
+
+async function ladeHaupt() {
+  const heute = tagAnfang(new Date());
+  heuteStempel = await ladeBereich(heute, plusTage(heute, 1));
+  const { data } = await sb.from('stempel').select('*').order('zeitpunkt', { ascending: false }).limit(1);
+  letzterStempel = data && data[0] ? data[0] : null;
+  zeichneHaupt();
+}
+
+// ===== Hauptansicht =====
+function aktuellerZustand() {
+  const r = berechne(heuteStempel, true);
+  // Vergessenes Ende an einem früheren Tag: nicht weiterzählen, nur Hinweis zeigen
+  let alt = null;
+  if (letzterStempel && letzterStempel.art !== 'ende' && !gleicherTag(letzterStempel.zeitpunkt, new Date())) alt = letzterStempel;
+  return { ...r, alt };
+}
+
+function zeichneHaupt() {
+  const jetzt = new Date();
+  $('heuteDatum').textContent = `${TAGE[jetzt.getDay()]}, ${jetzt.getDate()}. ${MONATE[jetzt.getMonth()]}`;
+  const z = aktuellerZustand();
+
+  const hinweis = $('altHinweis');
+  if (z.alt) {
+    hinweis.style.display = 'block';
+    hinweis.textContent = `Am ${datumCH(z.alt.zeitpunkt)} fehlt ein „Ende“. Du kannst es in der Tagesansicht nachtragen.`;
+  } else hinweis.style.display = 'none';
+
+  const punkt = $('statusPunkt'), text = $('statusText'), seit = $('statusSeit');
+  const gross = $('grossKnopf'), ende = $('endeKnopf');
+  if (z.zustand === 'arbeit') {
+    punkt.style.background = 'var(--green)'; text.textContent = `Am Arbeiten in ${z.ort}`; seit.textContent = `seit ${uhr(z.seit)}`;
+    gross.className = 'grossknopf k-pause'; gross.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Pause</span>';
+    ende.style.display = 'block';
+  } else if (z.zustand === 'pause') {
+    punkt.style.background = 'var(--amber)'; text.textContent = 'In der Pause'; seit.textContent = `seit ${uhr(z.seit)}`;
+    gross.className = 'grossknopf k-weiter'; gross.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="#FFF" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span>Weiter</span>';
+    ende.style.display = 'block';
+  } else {
+    punkt.style.background = 'var(--grey)'; text.textContent = 'Nicht eingestempelt'; seit.textContent = '';
+    gross.className = 'grossknopf k-start'; gross.innerHTML = '<span>Start</span><small>Zeit + Ort speichern</small>';
+    ende.style.display = 'none';
+  }
+  $('hauptEffektiv').textContent = dauerText(z.arbeit);
+  $('hauptPause').textContent = dauerText(z.pause);
+
+  const liste = $('letzteListe');
+  const letzte = [...heuteStempel].reverse().slice(0, 5);
+  liste.innerHTML = letzte.length ? letzte.map(s => `
+    <div class="zeile"><span class="zeit">${uhr(s.zeitpunkt)}</span><span class="chip c-${s.art}">${ART_NAME[s.art]}</span><span style="font-size: 15px">${esc(ortVon(s))}</span></div>`).join('')
+    : '<div class="leer">Heute noch nichts gestempelt.</div>';
+}
+
+let stempelLaeuft = false;
+async function stempeln(art) {
+  if (stempelLaeuft) return;
+  stempelLaeuft = true;
+  const z = aktuellerZustand();
+  const eintrag = { art, zeitpunkt: new Date().toISOString() };
+  if (art !== 'start' && z.ort && z.ort !== 'Ohne Ort') eintrag.ort = z.ort;
+  const { data, error } = await sb.from('stempel').insert(eintrag).select().single();
+  stempelLaeuft = false;
+  if (error) { toast('Speichern fehlgeschlagen. Bist du online? Bitte nochmals drücken.'); return; }
+  if (navigator.vibrate) navigator.vibrate(30);
+  if (art === 'start') oeffneStartSheet(data);
+  else toast(`${ART_NAME[art]} um ${uhr(data.zeitpunkt)} gespeichert.`);
+  gpsHolen(data.id);
+  await ladeHaupt();
+}
+
+$('grossKnopf').onclick = () => {
+  const z = aktuellerZustand().zustand;
+  stempeln(z === 'arbeit' ? 'pause' : z === 'pause' ? 'weiter' : 'start');
+};
+$('endeKnopf').onclick = () => stempeln('ende');
+
+// ===== GPS =====
+async function ortsname(lat, lng) {
+  const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=14&accept-language=de`);
+  const j = await r.json();
+  const a = j.address || {};
+  const name = a.village || a.town || a.city || a.municipality || a.suburb;
+  const kanton = (a['ISO3166-2-lvl4'] || '').split('-')[1];
+  return name ? name + (kanton ? ' ' + kanton : '') : null;
+}
+
+function gpsHolen(id) {
+  if (!navigator.geolocation) { gpsAnzeige(id, null, 'GPS wird nicht unterstützt'); return; }
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const { latitude, longitude, accuracy } = pos.coords;
+    let name = null;
+    try { name = await ortsname(latitude, longitude); } catch (e) { /* Ortsname ist nur ein Zusatz */ }
+    const update = { gps_lat: latitude, gps_lng: longitude, gps_genauigkeit: accuracy };
+    if (name) update.gps_ort = name;
+    await sb.from('stempel').update(update).eq('id', id);
+    gpsAnzeige(id, name || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`, `Genauigkeit ca. ${Math.round(accuracy)} m · automatisch erfasst`);
+    if (name && startSheetId === id && !gewaehlterOrt) {
+      const treffer = orte.find(o => name.toLowerCase().includes(o.name.toLowerCase()));
+      if (treffer) { gewaehlterOrt = treffer.name; zeichneOrtKnoepfe(); }
+    }
+    ladeHaupt();
+  }, () => gpsAnzeige(id, null, 'Kein GPS – bitte Ort von Hand wählen'), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+}
+
+function gpsAnzeige(id, titel, sub) {
+  if (startSheetId !== id) return;
+  $('gpsTitel').textContent = titel ? 'GPS: ' + titel : 'Standort nicht verfügbar';
+  $('gpsSub').textContent = sub;
+}
+
+// ===== Sheet: Arbeit starten =====
+function oeffneStartSheet(stempel) {
+  startSheetId = stempel.id; gewaehlterOrt = null;
+  $('startZeit').textContent = uhr(stempel.zeitpunkt);
+  $('gpsTitel').textContent = 'Standort wird ermittelt …';
+  $('gpsSub').textContent = 'Das kann ein paar Sekunden dauern.';
+  $('startNotiz').value = '';
+  $('neuerOrtZeile').style.display = 'none';
+  zeichneOrtKnoepfe();
+  $('s-start').classList.add('offen');
+}
+
+function zeichneOrtKnoepfe() {
+  const box = $('ortKnoepfe');
+  box.innerHTML = orte.map(o => `<button class="wahl${o.name === gewaehlterOrt ? ' an' : ''}" data-ort="${esc(o.name)}">${esc(o.name)}</button>`).join('')
+    + '<button class="wahl neu" id="ortNeu">+ Neuer Ort</button>';
+  box.querySelectorAll('[data-ort]').forEach(b => b.onclick = () => { gewaehlterOrt = b.dataset.ort; zeichneOrtKnoepfe(); });
+  $('ortNeu').onclick = () => { $('neuerOrtZeile').style.display = 'flex'; $('neuerOrt').focus(); };
+}
+
+$('neuerOrtOk').onclick = async () => {
+  const name = $('neuerOrt').value.trim();
+  if (!name) return;
+  const { error } = await sb.from('orte').insert({ name, sortierung: orte.length });
+  if (error && !String(error.message).includes('duplicate')) { toast('Ort konnte nicht gespeichert werden.'); return; }
+  await ladeOrte();
+  gewaehlterOrt = name; $('neuerOrt').value = ''; $('neuerOrtZeile').style.display = 'none';
+  zeichneOrtKnoepfe();
+};
+
+$('startSpeichern').onclick = async () => {
+  const update = {};
+  if (gewaehlterOrt) update.ort = gewaehlterOrt;
+  const notiz = $('startNotiz').value.trim();
+  if (notiz) update.notiz = notiz;
+  if (Object.keys(update).length) {
+    const { error } = await sb.from('stempel').update(update).eq('id', startSheetId);
+    if (error) { toast('Speichern fehlgeschlagen.'); return; }
+  }
+  $('s-start').classList.remove('offen'); startSheetId = null;
+  toast('Start gespeichert.');
+  ladeHaupt();
+};
+
+// Schleier antippen schliesst ein Sheet
+document.querySelectorAll('.schleier').forEach(s => s.addEventListener('click', (e) => {
+  if (e.target === s) { s.classList.remove('offen'); if (s.id === 's-start') startSheetId = null; }
+}));
+
+// ===== Tagesansicht =====
+async function oeffneTag(datum) {
+  tagDatum = tagAnfang(datum);
+  zeige('tag');
+  const d = tagDatum;
+  $('tagTitel').textContent = `${TAGE_KURZ[d.getDay()]}, ${d.getDate()}. ${MONATE[d.getMonth()]}`;
+  tagStempel = await ladeBereich(d, plusTage(d, 1));
+  zeichneTag();
+}
+
+function zeichneTag() {
+  const istHeute = gleicherTag(tagDatum, new Date());
+  const r = berechne(tagStempel, istHeute);
+  $('tagEffektiv').textContent = dauerText(r.arbeit);
+  $('tagPause').textContent = dauerText(r.pause);
+  $('tagWeg').textContent = dauerText(r.wegOffen);
+  $('tagSpanne').textContent = tagStempel.length
+    ? `Effektiv gearbeitet (${uhr(tagStempel[0].zeitpunkt)} – ${r.zustand === 'aus' ? uhr(tagStempel[tagStempel.length - 1].zeitpunkt) : (istHeute ? 'jetzt' : 'offen')})`
+    : 'Effektiv gearbeitet';
+
+  $('segListe').innerHTML = r.seg.length ? r.seg.map(s => {
+    const bis = s.bis ? uhr(s.bis) : '?';
+    if (s.typ === 'arbeit') return `<div class="seg"><span class="balken b-arbeit"></span><div class="seg-text"><span class="seg-titel">${esc(s.ort)}</span><span class="seg-sub">${uhr(s.von)} – ${s.offen && istHeute ? 'jetzt' : bis}${s.notiz ? ' · ' + esc(s.notiz) : ''}${s.offen && !istHeute ? ' · kein Ende erfasst' : ''}</span></div><span class="seg-dauer">${s.bis ? dauerText(s.min) : '–'}</span></div>`;
+    if (s.typ === 'pause') return `<div class="seg"><span class="balken b-pause"></span><div class="seg-text"><span class="seg-titel" style="font-size: 13px; color: var(--amber-ink)">Pause · ${uhr(s.von)} – ${s.offen && istHeute ? 'jetzt' : bis}</span></div><span class="seg-dauer" style="font-size: 13px; color: var(--amber-ink)">${s.bis ? dauerText(s.min) : '–'}</span></div>`;
+    return `<button class="seg" data-anrechnen="${s.startId}" data-wert="${s.anrechnen ? 1 : 0}"><span class="balken ${s.anrechnen ? 'b-weg-an' : 'b-weg'}"></span><div class="seg-text"><span class="seg-titel" style="font-size: 13px; color: var(--muted)">Unterwegs · ${uhr(s.von)} – ${bis}</span><span style="font-size: 12px; color: ${s.anrechnen ? 'var(--green-ink)' : 'var(--muted)'}">${s.anrechnen ? 'als Arbeitszeit gezählt · antippen zum Entfernen' : 'nicht gezählt · antippen zum Anrechnen'}</span></div><span class="seg-dauer" style="font-size: 13px; color: var(--muted)">${dauerText(s.min)}</span></button>`;
+  }).join('') : '<div class="leer">An diesem Tag gibt es keine Stempel.</div>';
+
+  $('segListe').querySelectorAll('[data-anrechnen]').forEach(b => b.onclick = async () => {
+    const neu = b.dataset.wert !== '1';
+    const { error } = await sb.from('stempel').update({ reise_anrechnen: neu }).eq('id', b.dataset.anrechnen);
+    if (error) { toast('Ändern fehlgeschlagen.'); return; }
+    oeffneTag(tagDatum);
+  });
+
+  $('rohListe').innerHTML = tagStempel.length ? tagStempel.map(s => `
+    <button class="zeile" data-edit="${s.id}" style="width: 100%; background: none; border-left: none; border-right: none; border-top: none; text-align: left">
+      <span class="zeit">${uhr(s.zeitpunkt)}</span><span class="chip c-${s.art}">${ART_NAME[s.art]}</span>
+      <span style="font-size: 15px; flex-grow: 1">${esc(ortVon(s))}</span>
+    </button>`).join('') : '<div class="leer">Keine Stempel.</div>';
+  $('rohListe').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => oeffneEdit(tagStempel.find(s => String(s.id) === b.dataset.edit)));
+}
+
+$('zumTag').onclick = () => oeffneTag(new Date());
+$('tagZurueck').onclick = () => { zeige('haupt'); ladeHaupt(); };
+$('tagVor').onclick = () => oeffneTag(plusTage(tagDatum, -1));
+$('tagNach').onclick = () => oeffneTag(plusTage(tagDatum, 1));
+$('zumExport').onclick = () => { zeige('export'); setzeZeitraum('monat'); };
+$('nachtragen').onclick = () => oeffneEdit(null);
+
+// Wischen wechselt den Tag
+let wischStart = null;
+$('v-tag').addEventListener('touchstart', e => { wischStart = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+$('v-tag').addEventListener('touchend', e => {
+  if (!wischStart) return;
+  const dx = e.changedTouches[0].clientX - wischStart.x, dy = e.changedTouches[0].clientY - wischStart.y;
+  wischStart = null;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) oeffneTag(plusTage(tagDatum, dx < 0 ? 1 : -1));
+}, { passive: true });
+
+// ===== Sheet: Stempel bearbeiten / nachtragen =====
+function oeffneEdit(s) {
+  editStempel = s;
+  $('editTitel').textContent = s ? 'Stempel bearbeiten' : 'Stempel nachtragen';
+  $('editArt').value = s ? s.art : 'start';
+  $('editZeit').value = s ? uhr(s.zeitpunkt) : '08:00';
+  const namen = orte.map(o => o.name);
+  if (s && s.ort && !namen.includes(s.ort)) namen.push(s.ort);
+  $('editOrt').innerHTML = '<option value="">(kein Ort)</option>' + namen.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  $('editOrt').value = s && s.ort ? s.ort : '';
+  $('editNotiz').value = s && s.notiz ? s.notiz : '';
+  $('editGps').textContent = s && s.gps_ort ? `GPS beim Stempeln: ${s.gps_ort}` : '';
+  $('editLoeschen').style.display = s ? 'block' : 'none';
+  $('editLoeschen').textContent = 'Löschen';
+  $('s-edit').classList.add('offen');
+}
+
+$('editAbbrechen').onclick = () => $('s-edit').classList.remove('offen');
+
+$('editSpeichern').onclick = async () => {
+  const [h, m] = $('editZeit').value.split(':').map(Number);
+  if (isNaN(h)) { toast('Bitte eine Uhrzeit eingeben.'); return; }
+  const zeit = new Date(tagDatum); zeit.setHours(h, m, 0, 0);
+  const daten = { art: $('editArt').value, zeitpunkt: zeit.toISOString(), ort: $('editOrt').value || null, notiz: $('editNotiz').value.trim() || null };
+  const { error } = editStempel
+    ? await sb.from('stempel').update(daten).eq('id', editStempel.id)
+    : await sb.from('stempel').insert(daten);
+  if (error) { toast('Speichern fehlgeschlagen.'); return; }
+  $('s-edit').classList.remove('offen');
+  toast('Gespeichert.');
+  oeffneTag(tagDatum);
+};
+
+$('editLoeschen').onclick = async () => {
+  const b = $('editLoeschen');
+  if (b.textContent === 'Löschen') { b.textContent = 'Wirklich löschen?'; return; }
+  const { error } = await sb.from('stempel').delete().eq('id', editStempel.id);
+  if (error) { toast('Löschen fehlgeschlagen.'); return; }
+  $('s-edit').classList.remove('offen');
+  toast('Stempel gelöscht.');
+  oeffneTag(tagDatum);
+};
+
+// ===== Export =====
+function setzeZeitraum(art) {
+  const heute = tagAnfang(new Date());
+  let von, bis;
+  if (art === 'woche') { von = plusTage(heute, -((heute.getDay() + 6) % 7)); bis = plusTage(von, 6); }
+  else if (art === 'monat') { von = new Date(heute.getFullYear(), heute.getMonth(), 1); bis = new Date(heute.getFullYear(), heute.getMonth() + 1, 0); }
+  else { von = new Date(heute.getFullYear(), heute.getMonth() - 1, 1); bis = new Date(heute.getFullYear(), heute.getMonth(), 0); }
+  $('von').value = isoDatum(von); $('bis').value = isoDatum(bis);
+  document.querySelectorAll('[data-zeitraum]').forEach(b => b.classList.toggle('an', b.dataset.zeitraum === art));
+  baueExport();
+}
+document.querySelectorAll('[data-zeitraum]').forEach(b => b.onclick = () => setzeZeitraum(b.dataset.zeitraum));
+document.querySelectorAll('[data-format]').forEach(b => b.onclick = () => {
+  exportFormat = b.dataset.format;
+  document.querySelectorAll('[data-format]').forEach(x => x.classList.toggle('an', x === b));
+  $('exportKnopf').textContent = exportFormat === 'csv' ? 'Datei exportieren' : 'Text kopieren';
+  baueExport();
+});
+['von', 'bis'].forEach(id => $(id).onchange = () => { document.querySelectorAll('[data-zeitraum]').forEach(b => b.classList.remove('an')); baueExport(); });
+$('exportZurueck').onclick = () => oeffneTag(tagDatum);
+
+function csvFeld(t) { t = String(t ?? ''); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
+
+let exportInhalt = '';
+async function baueExport() {
+  const von = new Date($('von').value + 'T00:00'), bis = plusTage(new Date($('bis').value + 'T00:00'), 1);
+  if (isNaN(von) || isNaN(bis) || bis <= von) { $('vorschau').textContent = 'Bitte einen gültigen Zeitraum wählen.'; return; }
+  $('vorschau').textContent = 'Lädt …';
+  const alle = await ladeBereich(von, bis);
+  const proTag = {};
+  for (const s of alle) (proTag[isoDatum(s.zeitpunkt)] ||= []).push(s);
+
+  const csv = ['Datum;Wochentag;Ort;Von;Bis;Art;Dauer;Notiz'];
+  const txt = [];
+  let sumArbeit = 0, sumPause = 0;
+  for (const tag of Object.keys(proTag).sort()) {
+    const d = new Date(tag + 'T00:00');
+    const r = berechne(proTag[tag], gleicherTag(d, new Date()));
+    sumArbeit += r.arbeit; sumPause += r.pause;
+    txt.push(`${TAGE_KURZ[d.getDay()]} ${datumCH(d)} – effektiv ${hm(r.arbeit)}, Pause ${hm(r.pause)}`);
+    for (const s of r.seg) {
+      const art = s.typ === 'arbeit' ? 'Arbeit' : s.typ === 'pause' ? 'Pause' : (s.anrechnen ? 'Unterwegs (angerechnet)' : 'Unterwegs');
+      const bisT = s.bis ? uhr(s.bis) : '';
+      csv.push([datumCH(d), TAGE_KURZ[d.getDay()], s.typ === 'weg' ? '' : s.ort, uhr(s.von), bisT, art, s.bis ? hm(s.min) : '', s.notiz || ''].map(csvFeld).join(';'));
+      txt.push(`  ${uhr(s.von)}–${bisT || '?'}  ${art}${s.typ === 'weg' ? '' : '  ' + s.ort}${s.notiz ? '  (' + s.notiz + ')' : ''}`);
+    }
+    csv.push([datumCH(d), TAGE_KURZ[d.getDay()], 'TOTAL', '', '', 'Effektiv', hm(r.arbeit), `Pause ${hm(r.pause)}`].map(csvFeld).join(';'));
+    txt.push('');
+  }
+  csv.push(['', '', 'GESAMT', '', '', 'Effektiv', hm(sumArbeit), `Pause ${hm(sumPause)}`].join(';'));
+  txt.push(`Gesamt: effektiv ${hm(sumArbeit)}, Pause ${hm(sumPause)}`);
+
+  exportInhalt = exportFormat === 'csv' ? csv.join('\r\n') : txt.join('\n');
+  $('vorschau').textContent = Object.keys(proTag).length ? exportInhalt : 'In diesem Zeitraum gibt es keine Stempel.';
+}
+
+$('exportKnopf').onclick = async () => {
+  if (!exportInhalt) return;
+  if (exportFormat === 'text') {
+    try { await navigator.clipboard.writeText(exportInhalt); toast('Text kopiert.'); }
+    catch (e) { toast('Kopieren nicht möglich. Text in der Vorschau markieren.'); }
+    return;
+  }
+  const blob = new Blob(['﻿' + exportInhalt], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `zeiterfassung_${$('von').value}_bis_${$('bis').value}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+$('abmelden').onclick = async () => { await sb.auth.signOut(); zeige('login'); };
+
+// ===== Login und Start =====
+$('loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  $('loginKnopf').disabled = true; $('loginFehler').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('passwort').value });
+  $('loginKnopf').disabled = false;
+  if (error) { $('loginFehler').textContent = 'Anmeldung fehlgeschlagen. Bitte E-Mail und Passwort prüfen.'; return; }
+  starteApp();
+};
+
+async function starteApp() {
+  zeige('haupt');
+  await ladeOrte();
+  await ladeHaupt();
+}
+
+(async () => {
+  const { data } = await sb.auth.getSession();
+  if (data.session) starteApp(); else zeige('login');
+})();
+
+// Uhr läuft mit: jede halbe Minute neu zeichnen, beim Zurückkehren in die App neu laden
+setInterval(() => { if ($('v-haupt').classList.contains('aktiv')) zeichneHaupt(); }, 30000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && $('v-haupt').classList.contains('aktiv')) ladeHaupt();
+});
+</script>
+</body>
+</html>
