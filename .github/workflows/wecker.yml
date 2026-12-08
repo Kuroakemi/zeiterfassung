@@ -1,25 +1,53 @@
+# Wecker: Schreibt jeden Tag einen kleinen Zeitstempel in die Supabase-Datenbank,
+# damit das Gratis-Projekt nicht wegen Inaktivität pausiert wird.
 name: Supabase-Wecker
 
-# Hält das Gratis-Projekt aktiv, damit Supabase es nicht nach 7 Tagen pausiert.
 on:
   schedule:
-    - cron: "17 6 * * 1,4"   # Montag und Donnerstag, ca. 07:17 Uhr (Schweiz)
+    # Jeden Tag um 07:17 UTC (Zeiten in UTC, wie bei der Datenbank)
+    - cron: "17 7 * * *"
+  # Erlaubt, den Wecker auf GitHub unter "Actions" auch von Hand zu starten
   workflow_dispatch:
 
 jobs:
   wecken:
     runs-on: ubuntu-latest
     steps:
-      - name: Supabase anpingen
+      - name: Supabase wecken
         env:
+          # Derselbe öffentliche Schlüssel wie in der Webseite
           SUPABASE_URL: https://rlpcxoonjkartppetnkn.supabase.co
           SUPABASE_KEY: sb_publishable_uRS-40YZM1Z7A-hqaRXjYQ_p7oaRwup
         run: |
-          # Ohne Login liefert RLS eine leere Liste, die Anfrage zählt aber als Aktivität.
-          status=$(curl -s -o antwort.txt -w "%{http_code}" \
-            "$SUPABASE_URL/rest/v1/orte?select=id&limit=1" \
-            -H "apikey: $SUPABASE_KEY")
+          # Fehler selbst behandeln, damit wir eine verständliche Meldung ausgeben können
+          set +e
+
+          # 1) Zeitstempel schreiben (Funktion "wecker" aus sql/02_wecker.sql)
+          status=$(curl -s -o antwort.txt -w "%{http_code}" -X POST \
+            "$SUPABASE_URL/rest/v1/rpc/wecker" \
+            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" -d '{}')
+          curl_code=$?
+
+          # 2) Falls die Funktion noch fehlt: wie früher nur lesen
+          if [ "$curl_code" = "0" ] && [ "$status" = "404" ]; then
+            echo "Funktion 'wecker' fehlt noch (sql/02_wecker.sql ausführen). Lese stattdessen."
+            status=$(curl -s -o antwort.txt -w "%{http_code}" \
+              "$SUPABASE_URL/rest/v1/orte?select=id&limit=1" -H "apikey: $SUPABASE_KEY")
+            curl_code=$?
+          fi
+
+          if [ "$curl_code" = "6" ]; then
+            echo "::error::Supabase-Adresse nicht gefunden. Das Projekt ist vermutlich pausiert: im Supabase-Dashboard auf 'Restore project' klicken."
+            exit 1
+          elif [ "$curl_code" != "0" ]; then
+            echo "::error::Keine Verbindung zu Supabase (curl-Fehler $curl_code)."
+            exit 1
+          fi
+
           echo "HTTP-Status: $status"
-          cat antwort.txt
-          # Schlägt fehl (und GitHub schickt eine Mail), wenn Supabase nicht mit 200 antwortet.
-          test "$status" = "200"
+          cat antwort.txt; echo
+          if [ "$status" != "200" ]; then
+            echo "::error::Supabase hat mit $status geantwortet statt mit 200."
+            exit 1
+          fi
+          echo "Supabase ist wach ✓"
